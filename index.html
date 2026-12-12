@@ -1,0 +1,2715 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GameCoach — 实时游戏战术与战绩客户端</title>
+  <style>
+    :root {
+      /* Obsidian tactical cockpit palette (distinctive gaming client identity) */
+      --bg-rail: #0a0c10;
+      --bg-canvas: #0f1218;
+      --surface: #151922;
+      --surface-2: #1c222e;
+      --surface-hover: #232a38;
+      --line: rgba(240, 239, 233, 0.08);
+      --line-strong: rgba(240, 239, 233, 0.15);
+
+      /* Warm ivory text hierarchy */
+      --ink: #f0efe9;
+      --ink-2: #a5adbe;
+      --ink-muted: #6c7486;
+
+      /* Signature esports signal amber-gold + semantic victory/defeat */
+      --gold: #e8a23c;
+      --gold-dim: rgba(232, 162, 60, 0.14);
+      --gold-border: rgba(232, 162, 60, 0.34);
+      --win: #2ec486;
+      --win-dim: rgba(46, 196, 134, 0.13);
+      --loss: #e54858;
+      --loss-dim: rgba(229, 72, 88, 0.14);
+
+      /* Nested radii */
+      --r-panel: 14px;
+      --r-card: 10px;
+      --r-ctrl: 7px;
+      --r-tag: 4px;
+
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* Desktop Client Frame */
+    .client-shell {
+      display: grid;
+      grid-template-columns: 244px minmax(0, 1fr);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Left Rail */
+    .rail {
+      background: var(--bg-rail);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      min-height: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 4px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--r-ctrl);
+      background: var(--surface);
+      border: 1px solid var(--gold-border);
+      display: grid;
+      place-items: center;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+    .brand-name { font-size: 16px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.15; }
+    .brand-sub { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+
+    .rail-group-title {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 20px 0 8px 8px;
+    }
+    .rail-group-title:first-of-type { margin-top: 16px; }
+
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--r-ctrl);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink-2);
+      font-size: 13.5px;
+      text-align: left;
+      position: relative;
+      transition: background 140ms var(--ease), color 140ms var(--ease);
+    }
+    .nav-item svg { width: 16px; height: 16px; stroke-width: 1.6; color: var(--ink-muted); flex-shrink: 0; }
+    .nav-item:hover { background: var(--surface); color: var(--ink); }
+    .nav-item.active {
+      background: var(--surface-2);
+      color: var(--ink);
+      font-weight: 500;
+      box-shadow: inset 2px 0 0 var(--gold), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .nav-item.active svg { color: var(--gold); }
+    .nav-num {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hardware & Platform Status Rack in Sidebar */
+    .status-rack {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: var(--r-card);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rack-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .rack-left { display: flex; align-items: center; gap: 8px; }
+    .rack-state { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); }
+    .rack-state.live { color: var(--win); }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    .dot.live { background: var(--win); }
+    .dot.gold { background: var(--gold); }
+
+    .rail-controls {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Controls */
+    .field-label { display: block; font-size: 12px; color: var(--ink-muted); margin-bottom: 6px; }
+    .select, .input, .textarea {
+      width: 100%;
+      background: var(--bg-rail);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-ctrl);
+      padding: 8px 10px;
+      font-size: 13px;
+      color: var(--ink);
+      transition: border-color 140ms var(--ease);
+    }
+    .select:focus, .input:focus, .textarea:focus { border-color: var(--gold); outline: none; }
+    .textarea { resize: vertical; min-height: 76px; }
+
+    .btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: var(--r-ctrl);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      white-space: nowrap;
+      transition: background 140ms var(--ease), border-color 140ms var(--ease), transform 110ms var(--ease), opacity 140ms var(--ease);
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: rgba(240, 239, 233, 0.24); }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn svg { width: 15px; height: 15px; stroke-width: 1.6; color: var(--ink-2); }
+
+    .btn-primary {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #141008;
+      box-shadow: none;
+    }
+    .btn-primary svg { color: #141008; }
+    .btn-primary:hover:not(:disabled) { background: #f0b151; border-color: #f0b151; }
+
+    .btn-ivory {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg-rail);
+      box-shadow: none;
+    }
+    .btn-ivory:hover:not(:disabled) { background: #ffffff; border-color: #ffffff; }
+
+    .btn-danger { color: #f08892; border-color: rgba(229, 72, 88, 0.34); }
+    .btn-danger:hover:not(:disabled) { background: var(--loss-dim); }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; gap: 6px; border-radius: 6px; }
+    .btn-xs { height: 24px; padding: 0 8px; font-size: 11.5px; border-radius: 5px; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+    .switch {
+      position: relative;
+      width: 34px;
+      height: 19px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      flex-shrink: 0;
+      transition: background 160ms var(--ease), border-color 160ms var(--ease);
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      transition: transform 160ms var(--ease), background 160ms var(--ease);
+    }
+    .switch.on { background: var(--gold-dim); border-color: var(--gold); }
+    .switch.on::after { transform: translateX(15px); background: var(--gold); }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 20px;
+      min-width: 20px;
+      padding: 0 5px;
+      border-radius: var(--r-tag);
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--r-tag);
+      font-size: 11.5px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .badge.gold { background: var(--gold-dim); border-color: var(--gold-border); color: var(--gold); }
+    .badge.win { background: var(--win-dim); border-color: rgba(46, 196, 134, 0.3); color: var(--win); }
+    .badge.loss { background: var(--loss-dim); border-color: rgba(229, 72, 88, 0.32); color: #f27480; }
+
+    /* Main Workspace */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .command-bar {
+      height: 52px;
+      padding: 0 24px;
+      background: var(--bg-rail);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .cmd-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .cmd-title { font-size: 15px; font-weight: 500; }
+    .cmd-divider { width: 1px; height: 16px; background: var(--line-strong); }
+    .cmd-right { display: flex; align-items: center; gap: 10px; }
+    .mono-meta { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+    .view {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 20px 24px 24px;
+    }
+    .view.active {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      animation: viewEnter 240ms var(--ease) both;
+    }
+    @keyframes viewEnter {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 1480px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-title { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+    .panel-body { padding: 16px; flex: 1; min-height: 0; overflow: auto; }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Live Telemetry Strip */
+    .telemetry-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border: 1px solid var(--gold-border);
+      border-radius: var(--r-card);
+      flex-wrap: wrap;
+    }
+    .telemetry-strip.visible { display: flex; }
+    .strip-metrics {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+    }
+    .strip-metrics strong { color: var(--ink); font-weight: 500; }
+
+    /* Live Monitor Split */
+    .live-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #07090d;
+      border-bottom: 1px solid var(--line);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    /* Precision viewfinder corner brackets */
+    .vf-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(232, 162, 60, 0.45);
+      border-style: solid;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .vf-tl { top: 12px; left: 12px; border-width: 1.5px 0 0 1.5px; }
+    .vf-tr { top: 12px; right: 12px; border-width: 1.5px 1.5px 0 0; }
+    .vf-bl { bottom: 12px; left: 12px; border-width: 0 0 1.5px 1.5px; }
+    .vf-br { bottom: 12px; right: 12px; border-width: 0 1.5px 1.5px 0; }
+
+    .stage-media { width: 100%; height: 100%; object-fit: contain; display: none; }
+    .stage-media.visible { display: block; }
+
+    .stage-onboarding {
+      text-align: center;
+      max-width: 440px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .stage-onboarding h2 { font-size: 16px; font-weight: 500; color: var(--ink); }
+    .stage-onboarding p { font-size: 13px; color: var(--ink-muted); }
+
+    .hud-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+    .hud-box {
+      position: absolute;
+      border: 1.5px solid var(--gold);
+      background: rgba(232, 162, 60, 0.1);
+      border-radius: var(--r-tag);
+      display: none;
+    }
+    .hud-box.visible { display: block; }
+    .hud-box.high { border-color: var(--loss); background: rgba(229, 72, 88, 0.14); }
+    .hud-box.medium { border-color: var(--gold); background: rgba(232, 162, 60, 0.12); }
+    .hud-box-label {
+      position: absolute;
+      top: -20px;
+      left: -1.5px;
+      height: 20px;
+      line-height: 20px;
+      padding: 0 7px;
+      font-size: 11px;
+      font-weight: 500;
+      border-radius: 4px 4px 0 0;
+      background: var(--gold);
+      color: #141008;
+      white-space: nowrap;
+    }
+    .hud-box.high .hud-box-label { background: var(--loss); color: #fff; }
+
+    .viewport-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--bg-rail);
+      border-bottom: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+    }
+
+    /* Radio Callout Strip */
+    .callout {
+      margin: 14px 16px 16px;
+      padding: 14px 16px;
+      border-radius: var(--r-card);
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .callout.high { border-left-color: var(--loss); }
+    .callout-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .callout-headline { font-size: 14.5px; font-weight: 500; color: var(--ink); }
+    .callout-body { font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }
+
+    /* Live Feed */
+    .feed-list { display: flex; flex-direction: column; gap: 8px; }
+    .feed-entry {
+      padding: 12px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+      border-left: 2px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .feed-entry.high { border-left-color: var(--loss); }
+    .feed-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .feed-h { font-size: 13px; font-weight: 500; color: var(--ink); }
+    .feed-p { font-size: 12.5px; color: var(--ink-2); }
+
+    .quick-bar {
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
+    }
+
+    /* Matches & Platforms Hub */
+    .platform-dock {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .platform-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-panel);
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pf-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .pf-identity { display: flex; align-items: center; gap: 10px; }
+    .pf-monogram {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold);
+    }
+    .pf-title { font-size: 14px; font-weight: 500; }
+    .pf-note { font-size: 12px; color: var(--ink-muted); line-height: 1.5; }
+    .pf-readout {
+      padding: 10px 12px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-rail);
+      border: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Hero Performance Band (Ring + Trend Chart) */
+    .perf-band {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.95fr) minmax(0, 1.75fr);
+      gap: 16px;
+    }
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-panel);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .ring-row { display: flex; align-items: center; gap: 20px; }
+    .ring-wrap { position: relative; width: 104px; height: 104px; flex-shrink: 0; }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+    .ring-sub { font-size: 11px; color: var(--ink-muted); margin-top: 4px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .kpi-label { font-size: 11.5px; color: var(--ink-muted); }
+    .kpi-num { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    .chart-stage {
+      position: relative;
+      height: 236px;
+      padding: 12px 18px 8px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-svg { width: 100%; height: 100%; overflow: visible; }
+    .chart-empty { margin: auto; text-align: center; color: var(--ink-muted); font-size: 13px; max-width: 360px; }
+    .chart-tip {
+      position: absolute;
+      pointer-events: none;
+      padding: 8px 10px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-rail);
+      border: 1px solid var(--gold-border);
+      font-size: 12px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      opacity: 0;
+      transition: opacity 130ms var(--ease);
+      white-space: nowrap;
+      z-index: 6;
+    }
+    .chart-tip.visible { opacity: 1; }
+
+    /* Ledger + Importer */
+    .ledger-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(310px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-rail);
+      border: 1px solid var(--line);
+      gap: 2px;
+    }
+    .seg-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: background 140ms var(--ease), color 140ms var(--ease);
+    }
+    .seg-btn.active { background: var(--surface-2); color: var(--ink); font-weight: 500; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line);
+      color: var(--ink-2);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr { transition: background 120ms var(--ease); }
+    tbody tr:hover td { background: rgba(240, 239, 233, 0.025); }
+    .row-win td:first-child { box-shadow: inset 2px 0 0 var(--win); }
+    .row-loss td:first-child { box-shadow: inset 2px 0 0 var(--loss); }
+    .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    /* Chat */
+    .chat-list { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+    .msg {
+      max-width: 78%;
+      padding: 12px 15px;
+      border-radius: var(--r-card);
+      font-size: 13.5px;
+      line-height: 1.6;
+      border: 1px solid var(--line);
+    }
+    .msg.user { align-self: flex-end; background: var(--surface-2); border-color: var(--line-strong); }
+    .msg.assistant { align-self: flex-start; background: var(--bg-canvas); }
+    .msg-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+      font-family: var(--font-mono);
+    }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px 0; border-top: 1px solid var(--line); }
+    .chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+    }
+    .chip:hover { border-color: var(--gold-border); color: var(--ink); }
+    .composer { padding: 12px 16px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .composer .input { flex: 1; min-width: 220px; }
+
+    /* Memory */
+    .mem-form { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px; }
+    .mem-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+    .mem-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+    }
+    .mem-row.disabled { opacity: 0.45; }
+    .mem-text { flex: 1; min-width: 0; font-size: 13.5px; color: var(--ink); }
+
+    /* Training Planner */
+    .diag-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 16px; }
+    .dim-list { display: flex; flex-direction: column; gap: 14px; }
+    .dim-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .dim-track { height: 6px; border-radius: 3px; background: var(--bg-rail); overflow: hidden; border: 1px solid var(--line); }
+    .dim-fill { height: 100%; border-radius: 3px; background: var(--gold); transition: width 320ms var(--ease); }
+    .dim-fill.good { background: var(--win); }
+    .dim-fill.low { background: var(--loss); }
+    .bullet-list { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink-2); }
+    .bullet-list li { padding-left: 14px; position: relative; line-height: 1.5; }
+    .bullet-list li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }
+    .bullet-list.good li::before { background: var(--win); }
+    .prog-bar { height: 8px; border-radius: 4px; background: var(--bg-rail); border: 1px solid var(--line); overflow: hidden; margin-top: 10px; }
+    .prog-fill { height: 100%; background: var(--win); transition: width 260ms var(--ease); }
+    .drill-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+    .drill-card {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: start;
+      padding: 14px 16px;
+      border-radius: var(--r-card);
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+      transition: border-color 140ms var(--ease), opacity 140ms var(--ease);
+    }
+    .drill-card.done { opacity: 0.56; border-color: rgba(46, 196, 134, 0.25); }
+    .drill-check { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--win); cursor: pointer; }
+    .drill-title { font-size: 14px; font-weight: 500; color: var(--ink); }
+    .drill-card.done .drill-title { text-decoration: line-through; color: var(--ink-muted); }
+    .drill-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .drill-sub { font-size: 12.5px; color: var(--ink-2); margin-top: 4px; line-height: 1.5; }
+    .drill-form { display: grid; grid-template-columns: 120px minmax(0, 1fr) 90px auto; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+    /* Settings */
+    .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mode-tile {
+      padding: 12px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-canvas);
+      border: 1px solid var(--line);
+      text-align: left;
+      transition: border-color 140ms var(--ease), background 140ms var(--ease);
+    }
+    .mode-tile.active { border-color: var(--gold); background: var(--gold-dim); }
+    .mode-tile strong { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+    .mode-tile span { font-size: 11.5px; color: var(--ink-muted); }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      padding: 10px 14px;
+      border-radius: var(--r-ctrl);
+      background: var(--bg-rail);
+      border: 1px solid var(--gold-border);
+      color: var(--ink);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 1160px) {
+      .live-layout, .perf-band, .ledger-split, .platform-dock, .settings-grid, .diag-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .client-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .rail { flex-direction: row; align-items: center; overflow-x: auto; padding: 10px 16px; border-right: none; border-bottom: 1px solid var(--line); gap: 12px; }
+      .brand { border-bottom: none; padding: 0; }
+      .rail-group-title, .status-rack, .rail-controls { display: none; }
+      .nav { flex-direction: row; }
+      .mem-form, .drill-form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="client-shell">
+    <aside class="rail">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="18" height="18">
+            <path d="M12 3L4 7v5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V7l-8-4z"></path>
+            <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">GameCoach</div>
+          <div class="brand-sub">实时战术与战绩台</div>
+        </div>
+      </div>
+
+      <div class="rail-group-title">对局</div>
+      <nav class="nav" aria-label="对局导航">
+        <button class="nav-item active" data-tab="live">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>
+          <span>实时战术台</span>
+        </button>
+        <button class="nav-item" data-tab="matches">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"></path><path d="m7 14 4-4 4 3 5-7"></path></svg>
+          <span>战绩与平台</span>
+          <span id="navMatchCount" class="nav-num">0</span>
+        </button>
+        <button class="nav-item" data-tab="training">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1.5" fill="currentColor"></circle></svg>
+          <span>训练计划</span>
+          <span id="navTrainProg" class="nav-num">0/0</span>
+        </button>
+        <button class="nav-item" data-tab="chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <span>AI 语音复盘</span>
+        </button>
+      </nav>
+
+      <div class="rail-group-title">系统</div>
+      <nav class="nav" aria-label="系统导航">
+        <button class="nav-item" data-tab="memory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+          <span>对局记忆库</span>
+          <span id="navMemCount" class="nav-num">0</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>模型与设置</span>
+        </button>
+      </nav>
+
+      <div class="status-rack" aria-label="连接通道状态">
+        <div class="rack-row">
+          <span class="rack-left"><span id="connDot" class="dot"></span><span>本地后端</span></span>
+          <span id="connState" class="rack-state">检测中</span>
+        </div>
+        <div class="rack-row">
+          <span class="rack-left"><span id="rackLolDot" class="dot"></span><span>WeGame / LOL</span></span>
+          <span id="rackLolState" class="rack-state">待机</span>
+        </div>
+        <div class="rack-row">
+          <span class="rack-left"><span id="rackCs2Dot" class="dot"></span><span>5E / CS2 GSI</span></span>
+          <span id="rackCs2State" class="rack-state">待机</span>
+        </div>
+      </div>
+
+      <div class="rail-controls">
+        <div class="toggle-row">
+          <span>语音播报提示</span>
+          <button id="sideTtsSwitch" class="switch on" role="switch" aria-checked="true" aria-label="切换语音播报"></button>
+        </div>
+        <button id="popoutHudBtn" class="btn btn-sm" style="width:100%;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+          弹出悬浮提示窗
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="command-bar">
+        <div class="cmd-left">
+          <h1 id="pageTitle" class="cmd-title">实时战术台</h1>
+          <span class="cmd-divider"></span>
+          <select id="sidePreset" class="select" style="width:160px;height:30px;padding:0 8px;font-size:12px;" aria-label="切换游戏场景">
+            <option value="general">通用游戏助手</option>
+            <option value="moba">MOBA 英雄联盟</option>
+            <option value="fps">FPS CS2 战术</option>
+            <option value="rpg">动作开放世界 RPG</option>
+          </select>
+          <span id="providerBadge" class="badge gold">离线演示</span>
+          <span id="captureBadge" class="badge"><span id="captureDot" class="dot"></span><span id="captureLabel">未采集</span></span>
+        </div>
+        <div class="cmd-right">
+          <span class="mono-meta" style="display:inline-flex;align-items:center;gap:4px;"><kbd class="kbd">Alt</kbd><kbd class="kbd">S</kbd></span>
+          <button id="topAnalyzeBtn" class="btn btn-primary btn-sm">立即分析一帧</button>
+        </div>
+      </header>
+
+      <!-- TAB 1: LIVE TACTICAL CONSOLE -->
+      <section id="view-live" class="view active">
+        <div class="wrap">
+          <div id="liveTelemetryBanner" class="telemetry-strip">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="dot live"></span>
+              <span id="liveTelemetrySource" style="font-weight:500;">官方实时对局遥测在线</span>
+            </div>
+            <div id="liveTelemetryMetrics" class="strip-metrics"></div>
+          </div>
+
+          <div class="live-layout">
+            <div class="panel">
+              <div class="panel-head">
+                <div class="toolbar">
+                  <button id="startScreenBtn" class="btn btn-ivory btn-sm">选择游戏窗口</button>
+                  <button id="stopScreenBtn" class="btn btn-sm" disabled>停止</button>
+                  <select id="winSelect" class="select" style="width:184px;height:30px;padding:0 8px;font-size:12px;" title="本机 Windows 后端抓取指定窗口">
+                    <option value="">本机全屏抓取</option>
+                  </select>
+                  <button id="refreshWinBtn" class="btn btn-sm">刷新</button>
+                  <button id="backendSnapBtn" class="btn btn-sm">后端截屏</button>
+                  <label class="btn btn-sm" style="cursor:pointer;">
+                    载入截图
+                    <input id="uploadInput" type="file" accept="image/*" hidden />
+                  </label>
+                </div>
+                <button id="autoLoopBtn" class="btn btn-sm">开启定时监控</button>
+              </div>
+
+              <div class="viewport">
+                <span class="vf-corner vf-tl"></span>
+                <span class="vf-corner vf-tr"></span>
+                <span class="vf-corner vf-bl"></span>
+                <span class="vf-corner vf-br"></span>
+                <video id="liveVideo" class="stage-media" autoplay muted playsinline></video>
+                <img id="snapImage" class="stage-media" alt="当前游戏画面" />
+                <div id="stageEmpty" class="stage-onboarding">
+                  <h2>连接游戏画面开始实时战术观察</h2>
+                  <p>支持浏览器选窗共享、Windows 后端直抓或上传本地截图。已接入的 LOL / CS2 实时数据与近期战绩会自动进入分析上下文。</p>
+                  <div class="toolbar" style="justify-content:center;margin-top:4px;">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('startScreenBtn').click()">选择游戏窗口</button>
+                    <button type="button" class="btn btn-sm" onclick="document.getElementById('backendSnapBtn').click()">抓取当前桌面</button>
+                  </div>
+                </div>
+                <div class="hud-overlay">
+                  <div id="hudBox" class="hud-box">
+                    <span id="hudBoxLabel" class="hud-box-label">关注区</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="viewport-footer">
+                <span id="teleSource">信号源 无</span>
+                <span id="teleRes">分辨率 --</span>
+                <span id="teleTime">最近分析 --</span>
+              </div>
+
+              <div id="currentCallout" class="callout">
+                <div class="callout-top">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span id="calloutPriority" class="badge gold">就绪</span>
+                    <span id="calloutTitle" class="callout-headline">等待画面信号</span>
+                  </div>
+                  <div class="toolbar">
+                    <button id="speakCalloutBtn" class="btn btn-xs">播报</button>
+                    <button id="saveCalloutMemBtn" class="btn btn-xs">记入记忆</button>
+                  </div>
+                </div>
+                <div id="calloutText" class="callout-body">绑定画面后点击右上角“立即分析一帧”或按 Alt+S，战术建议、视觉高亮区域与语音提示将同步显示在这里。</div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">战术事件流</span>
+                <button id="clearFeedBtn" class="btn btn-xs">清空</button>
+              </div>
+              <div class="panel-body">
+                <div id="feedList" class="feed-list">
+                  <div style="color:var(--ink-muted);font-size:13px;text-align:center;padding:36px 12px;">暂无战术事件记录</div>
+                </div>
+              </div>
+              <form id="quickAskForm" class="quick-bar">
+                <input id="quickAskInput" class="input" placeholder="结合当前画面与战绩快速提问" />
+                <button type="submit" class="btn btn-primary btn-sm">发送</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: MATCHES & PLATFORMS -->
+      <section id="view-matches" class="view">
+        <div class="wrap">
+          <div class="platform-dock">
+            <div class="platform-card">
+              <div class="pf-top">
+                <div class="pf-identity">
+                  <div class="pf-monogram">WG</div>
+                  <div>
+                    <div class="pf-title">WeGame 英雄联盟实时接入</div>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <button id="pollLolBtn" class="btn btn-sm">检测对局</button>
+                  <button id="saveLolMatchBtn" class="btn btn-sm" disabled>存入战绩</button>
+                </div>
+              </div>
+              <div class="pf-note">读取拳头官方本地 Live Client API（127.0.0.1:2999），WeGame 启动对局后零反作弊风险同步 KDA、补刀与装备；历史战绩可通过下方截图或表单导入。</div>
+              <div class="pf-readout"><span id="lolDot" class="dot"></span><span id="lolLiveBox">未检测，点击“检测对局”或进入英雄联盟对局后自动同步</span></div>
+            </div>
+
+            <div class="platform-card">
+              <div class="pf-top">
+                <div class="pf-identity">
+                  <div class="pf-monogram">5E</div>
+                  <div>
+                    <div class="pf-title">5E 对战平台 CS2 官方 GSI</div>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <button id="downloadCs2CfgBtn" class="btn btn-sm">下载 .cfg</button>
+                  <button id="simCs2GsiBtn" class="btn btn-sm">模拟推送</button>
+                  <button id="saveCs2MatchBtn" class="btn btn-sm" disabled>存入战绩</button>
+                </div>
+              </div>
+              <div class="pf-note">将下载的配置文件放入 CS2 的 game/csgo/cfg 目录后，5E 对局中游戏官方会自动向本机推送地图、比分、血甲、经济与 KDA。</div>
+              <div class="pf-readout"><span id="cs2Dot" class="dot"></span><span id="cs2LiveBox">等待 CS2 官方 GSI 推送至 /api/gsi/cs2</span></div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div class="seg" id="platformFilterTabs">
+              <button class="seg-btn active" data-pf="all">全部平台</button>
+              <button class="seg-btn" data-pf="wegame">WeGame LOL</button>
+              <button class="seg-btn" data-pf="5e">5E CS2</button>
+            </div>
+            <div class="toolbar">
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);cursor:pointer;">
+                <input id="injectStatsCheck" type="checkbox" checked />
+                自动将近期战绩注入 AI 提示词
+              </label>
+              <button id="seedDemoMatchesBtn" class="btn btn-sm">载入示例战绩</button>
+              <button id="clearMatchesBtn" class="btn btn-sm btn-danger">清空战绩</button>
+            </div>
+          </div>
+
+          <div class="perf-band">
+            <div class="summary-card">
+              <div class="ring-row">
+                <div class="ring-wrap">
+                  <svg viewBox="0 0 100 100" width="104" height="104" aria-hidden="true">
+                    <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(240,239,233,0.08)" stroke-width="7"></circle>
+                    <circle id="winRateArc" cx="50" cy="50" r="42" fill="none" stroke="#e8a23c" stroke-width="7" stroke-linecap="round"
+                      stroke-dasharray="263.89" stroke-dashoffset="263.89" transform="rotate(-90 50 50)"
+                      style="transition: stroke-dashoffset 360ms cubic-bezier(0.22, 1, 0.36, 1);"></circle>
+                  </svg>
+                  <div class="ring-center">
+                    <span id="statWinRate" class="ring-val">0%</span>
+                    <span class="ring-sub">综合胜率</span>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div style="font-size:15px;font-weight:500;" id="statRecordTitle">尚无战绩样本</div>
+                  <div id="statWlMeta" class="mono-meta">0 胜 0 负</div>
+                  <div id="statDeathMeta" style="font-size:12.5px;color:var(--ink-2);">场均死亡 0.0</div>
+                </div>
+              </div>
+              <div class="kpi-grid">
+                <div>
+                  <div class="kpi-label">总场次</div>
+                  <div id="statTotal" class="kpi-num">0</div>
+                </div>
+                <div>
+                  <div class="kpi-label">场均 KDA</div>
+                  <div id="statKda" class="kpi-num">0.00</div>
+                </div>
+                <div>
+                  <div class="kpi-label">平均评分</div>
+                  <div id="statRating" class="kpi-num" style="color:var(--gold);">0.00</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">近期表现趋势（最近 12 场 KDA 曲线）</span>
+                <span class="mono-meta">绿点 胜 / 红点 负</span>
+              </div>
+              <div class="chart-stage" id="chartBox">
+                <div class="chart-empty">暂无战绩数据，可点击上方“载入示例战绩”预览图表，或在下方录入 / 截图导入战绩。</div>
+                <div id="chartTooltip" class="chart-tip"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ledger-split">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">历史战绩明细</span>
+                <span id="matchTableCount" class="mono-meta">0 条记录</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>平台</th>
+                      <th>英雄 / 地图</th>
+                      <th>结果</th>
+                      <th class="num">K / D / A</th>
+                      <th class="num">KDA</th>
+                      <th class="num">评分</th>
+                      <th>复盘备注</th>
+                      <th class="num">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="matchTableBody">
+                    <tr><td colspan="8" style="text-align:center;color:var(--ink-muted);padding:32px;">暂无战绩记录</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">导入战绩</span>
+                <div class="seg" id="importModeTabs">
+                  <button class="seg-btn active" data-imp="manual">手动</button>
+                  <button class="seg-btn" data-imp="screenshot">截图识别</button>
+                  <button class="seg-btn" data-imp="json">JSON</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="manualMatchForm" class="stack">
+                  <div class="grid-2">
+                    <div>
+                      <label class="field-label" for="mPlatform">平台</label>
+                      <select id="mPlatform" class="select">
+                        <option value="wegame">WeGame (LOL)</option>
+                        <option value="5e">5E 平台 (CS2)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="mResult">胜负</label>
+                      <select id="mResult" class="select">
+                        <option value="win">胜利</option>
+                        <option value="loss">失败</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-2">
+                    <div>
+                      <label class="field-label" for="mHeroMap">英雄 / 地图</label>
+                      <input id="mHeroMap" class="input" placeholder="盲僧 / Mirage" required />
+                    </div>
+                    <div>
+                      <label class="field-label" for="mRating">评分 / Rating</label>
+                      <input id="mRating" class="input" type="number" step="0.01" min="0" placeholder="11.2 或 1.25" />
+                    </div>
+                  </div>
+                  <div class="grid-3">
+                    <div>
+                      <label class="field-label" for="mKills">击杀 K</label>
+                      <input id="mKills" class="input" type="number" min="0" value="0" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="mDeaths">死亡 D</label>
+                      <input id="mDeaths" class="input" type="number" min="0" value="0" />
+                    </div>
+                    <div>
+                      <label class="field-label" for="mAssists">助攻 A</label>
+                      <input id="mAssists" class="input" type="number" min="0" value="0" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label" for="mNotes">复盘备注</label>
+                    <input id="mNotes" class="input" placeholder="如 前期野区失误、残局道具不足" />
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width:100%;">保存战绩</button>
+                </form>
+
+                <div id="screenshotImportPane" class="stack" style="display:none;">
+                  <div>
+                    <label class="field-label" for="ssPlatform">截图来源</label>
+                    <select id="ssPlatform" class="select">
+                      <option value="wegame">WeGame 战绩截图</option>
+                      <option value="5e">5E 对战平台战绩截图</option>
+                    </select>
+                  </div>
+                  <p style="font-size:12.5px;color:var(--ink-muted);line-height:1.5;">上传 WeGame 或 5E 战绩页截图后，由已配置的本地 Ollama 或云端视觉模型自动识别英雄/地图、胜负、KDA 与评分并写入战绩库。</p>
+                  <label class="btn btn-primary" style="width:100%;cursor:pointer;">
+                    选择截图并识别入库
+                    <input id="matchScreenshotInput" type="file" accept="image/*" hidden />
+                  </label>
+                </div>
+
+                <form id="jsonImportForm" class="stack" style="display:none;">
+                  <div>
+                    <label class="field-label" for="jsonImportText">战绩 JSON 数组</label>
+                    <textarea id="jsonImportText" class="textarea" placeholder='[{"platform":"5e","hero_or_map":"Mirage","result":"win","kills":22,"deaths":14,"assists":5,"rating":1.28}]'></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width:100%;">批量导入</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SKILL TRAINING PLANNER -->
+      <section id="view-training" class="view">
+        <div class="wrap">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div class="seg" id="trainFocusTabs">
+              <button class="seg-btn active" data-tf="all">综合数据</button>
+              <button class="seg-btn" data-tf="wegame">WeGame LOL</button>
+              <button class="seg-btn" data-tf="5e">5E CS2</button>
+            </div>
+            <div class="toolbar">
+              <select id="trainDaysSelect" class="select" style="width:110px;height:30px;padding:0 8px;font-size:12px;">
+                <option value="5">5 天冲刺</option>
+                <option value="7" selected>7 天周期</option>
+                <option value="14">14 天进阶</option>
+              </select>
+              <button id="generatePlanBtn" class="btn btn-primary btn-sm">根据已有数据生成训练计划</button>
+            </div>
+          </div>
+
+          <div class="diag-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">四维能力量化诊断</span>
+                <span id="diagSampleMeta" class="mono-meta">基于 0 场战绩</span>
+              </div>
+              <div class="panel-body">
+                <div id="diagDimensions" class="dim-list"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title">核心短板与优势归因</span>
+                <span id="diagKeywordMeta" class="mono-meta">自动提取复盘备注</span>
+              </div>
+              <div class="panel-body stack">
+                <div>
+                  <div class="field-label">优先改进短板</div>
+                  <ul id="diagWeakList" class="bullet-list"></ul>
+                </div>
+                <div>
+                  <div class="field-label">已形成优势</div>
+                  <ul id="diagStrengthList" class="bullet-list good"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span id="planTitle" class="panel-title">定向技巧训练清单</span>
+                <span id="planProviderBadge" class="badge gold">待生成</span>
+              </div>
+              <span id="planProgressMeta" class="mono-meta">完成进度 0 / 0 (0%)</span>
+            </div>
+            <div class="panel-body">
+              <div id="planSummary" style="font-size:13.5px;color:var(--ink-2);line-height:1.6;">点击右上角“根据已有数据生成训练计划”，系统将自动结合你的 WeGame / 5E 历史战绩、薄弱英雄/地图与对局记忆库，拆解可量化的每日训练动作。</div>
+              <div class="prog-bar"><div id="planProgressBar" class="prog-fill" style="width:0%;"></div></div>
+              <div id="drillList" class="drill-list"></div>
+              <form id="addDrillForm" class="drill-form">
+                <input id="drillCatInput" class="input" placeholder="分类（如 控枪）" value="专项练习" />
+                <input id="drillTitleInput" class="input" placeholder="补充自定义训练项，例如：死斗模式 15 分钟只打急停爆头" />
+                <input id="drillMinInput" class="input" type="number" min="5" max="180" value="15" title="训练分钟数" />
+                <button type="submit" class="btn btn-sm">添加训练项</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: CHAT & VOICE -->
+      <section id="view-chat" class="view">
+        <div class="wrap">
+          <div class="panel" style="flex:1;">
+            <div class="panel-head">
+              <span class="panel-title">多模态战术对话与语音复盘</span>
+              <button id="clearHistoryBtn" class="btn btn-xs btn-danger">清空历史</button>
+            </div>
+            <div id="chatList" class="chat-list"></div>
+            <div class="chips" id="quickChips">
+              <button class="chip" data-prompt="结合当前画面和我的近期战绩，指出我这局最需要注意的风险">结合战绩分析风险</button>
+              <button class="chip" data-prompt="我现在下一步最优决策是什么">下一步最优决策</button>
+              <button class="chip" data-prompt="检查血量、资源、技能冷却或经济弹药状态">检查状态栏与资源</button>
+              <button class="chip" data-prompt="根据我的对局记忆库，给一条针对性的节奏提醒">结合记忆给提醒</button>
+            </div>
+            <form id="chatForm" class="composer">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer;">
+                <input id="chatAttachFrame" type="checkbox" checked /> 附带当前画面
+              </label>
+              <button type="button" id="voiceInputBtn" class="btn btn-sm">语音输入</button>
+              <input id="chatInput" class="input" placeholder="输入战术问题，或点击语音输入直接提问" />
+              <button type="submit" class="btn btn-primary btn-sm">发送</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MEMORY -->
+      <section id="view-memory" class="view">
+        <div class="wrap">
+          <div class="panel" style="flex:1;">
+            <div class="panel-head">
+              <span class="panel-title">对局长期记忆库</span>
+              <span id="memCountMeta" class="mono-meta">0 条已保存</span>
+            </div>
+            <div class="panel-body">
+              <form id="memForm" class="mem-form">
+                <select id="memCategory" class="select">
+                  <option value="tactic">战术习惯</option>
+                  <option value="build">英雄配装</option>
+                  <option value="map">地图机制</option>
+                  <option value="reminder">个人提醒</option>
+                </select>
+                <input id="memInput" class="input" placeholder="例如：玩打野时每 90 秒提醒我控龙与看下路线权" />
+                <button type="submit" class="btn btn-primary">添加记忆</button>
+              </form>
+              <div id="memList" class="mem-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SETTINGS -->
+      <section id="view-settings" class="view">
+        <div class="wrap">
+          <div class="settings-grid">
+            <div class="panel">
+              <div class="panel-head"><span class="panel-title">视觉模型后端</span></div>
+              <div class="panel-body stack">
+                <div class="mode-grid" id="modeCards">
+                  <button type="button" class="mode-tile active" data-mode="demo">
+                    <strong>离线演示</strong>
+                    <span>本地帧特征分析，免 Key</span>
+                  </button>
+                  <button type="button" class="mode-tile" data-mode="ollama">
+                    <strong>本地 Ollama</strong>
+                    <span>Qwen2.5-VL / LLaVA</span>
+                  </button>
+                  <button type="button" class="mode-tile" data-mode="openai">
+                    <strong>云端 API</strong>
+                    <span>OpenAI 兼容视觉模型</span>
+                  </button>
+                </div>
+                <div class="toolbar">
+                  <button type="button" class="btn btn-xs" data-quick-api="ollama">Ollama</button>
+                  <button type="button" class="btn btn-xs" data-quick-api="dashscope">阿里云百炼</button>
+                  <button type="button" class="btn btn-xs" data-quick-api="siliconflow">硅基流动</button>
+                  <button type="button" class="btn btn-xs" data-quick-api="openai">OpenAI</button>
+                </div>
+                <div>
+                  <label class="field-label" for="setBaseUrl">API Base URL</label>
+                  <input id="setBaseUrl" class="input" placeholder="http://127.0.0.1:11434/v1" />
+                </div>
+                <div>
+                  <label class="field-label" for="setApiKey">API Key（本地 Ollama 可留空）</label>
+                  <input id="setApiKey" class="input" type="password" placeholder="sk-..." />
+                </div>
+                <div>
+                  <label class="field-label" for="setModel">视觉模型名称</label>
+                  <input id="setModel" class="input" placeholder="qwen2.5vl:7b / qwen-vl-max-latest / gpt-4o-mini" />
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head"><span class="panel-title">采集策略与语音</span></div>
+              <div class="panel-body stack">
+                <div>
+                  <label class="field-label" for="setInterval">定时监控间隔</label>
+                  <select id="setInterval" class="select">
+                    <option value="3">每 3 秒</option>
+                    <option value="5">每 5 秒（推荐）</option>
+                    <option value="10">每 10 秒</option>
+                    <option value="15">每 15 秒</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="setTtsRate">播报语速 <span id="ttsRateVal" class="mono-meta">1.15</span>x</label>
+                  <input id="setTtsRate" type="range" min="0.8" max="1.6" step="0.05" value="1.15" style="width:100%;" />
+                </div>
+                <div class="toggle-row">
+                  <span>分析时自动提炼有价值的对局记忆</span>
+                  <button type="button" id="setAutoMemSwitch" class="switch" role="switch" aria-checked="false"></button>
+                </div>
+                <div>
+                  <label class="field-label" for="setCustomPrompt">自定义系统提示词（留空则按当前游戏场景）</label>
+                  <textarea id="setCustomPrompt" class="textarea" placeholder="例如：只用不超过 25 字提醒血量、技能与站位"></textarea>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px;">
+                  <span id="sysInfoText" class="mono-meta">检测运行环境中</span>
+                  <button type="button" id="saveSettingsBtn" class="btn btn-primary">保存设置</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <canvas id="captureCanvas" hidden></canvas>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEYS = {
+        settings: "gamecoach_settings_v3",
+        memories: "gamecoach_memories_v3",
+        history: "gamecoach_history_v3",
+        matches: "gamecoach_matches_v3",
+      };
+
+      const DEFAULT_SETTINGS = {
+        provider_mode: "demo",
+        api_base_url: "http://127.0.0.1:11434/v1",
+        api_key: "",
+        model: "qwen2.5vl:7b",
+        game_preset: "general",
+        custom_prompt: "",
+        capture_interval: 5,
+        tts_enabled: true,
+        tts_rate: 1.15,
+        auto_memory: false,
+        inject_match_stats: true,
+      };
+
+      const CATEGORY_LABELS = { tactic: "战术习惯", build: "英雄配装", map: "地图机制", reminder: "个人提醒", auto: "自动提炼" };
+      const PRIORITY_LABELS = { high: "高危", medium: "关注", info: "提示" };
+      const PLATFORM_LABELS = { wegame: "WeGame", "5e": "5E 平台", lol_live: "LOL 实时", cs2_gsi: "CS2 GSI", other: "其他" };
+
+      const state = {
+        backendOnline: false,
+        settings: { ...DEFAULT_SETTINGS },
+        memories: [],
+        history: [],
+        feed: [],
+        matches: [],
+        matchStats: null,
+        platformFilter: "all",
+        trainFocus: "all",
+        training: null,
+        lolLive: null,
+        cs2Live: null,
+        mediaStream: null,
+        lastImageBase64: "",
+        lastWindowTitle: "",
+        analyzing: false,
+        autoTimer: null,
+        hudPopup: null,
+        lastCallout: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function showToast(msg) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function fmtTime(ts) {
+        const d = ts ? new Date(ts * 1000) : new Date();
+        return d.toTimeString().slice(0, 8);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      async function api(path, options = {}) {
+        const res = await fetch(path, {
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          ...options,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      /* ---------- Navigation ---------- */
+      const TAB_TITLES = {
+        live: "实时战术台",
+        matches: "战绩与平台",
+        training: "训练计划",
+        chat: "AI 语音复盘",
+        memory: "对局记忆库",
+        settings: "模型与设置",
+      };
+
+      function switchTab(tab) {
+        document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+        document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
+        $("pageTitle").textContent = TAB_TITLES[tab] || "GameCoach";
+        if (tab === "matches") {
+          loadMatches();
+          pollPlatforms(false);
+        }
+        if (tab === "training") {
+          loadTraining();
+        }
+      }
+
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      /* ---------- Speech ---------- */
+      function speak(text) {
+        if (!text || !("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "zh-CN";
+        u.rate = Number(state.settings.tts_rate || 1.15);
+        window.speechSynthesis.speak(u);
+      }
+
+      function setupVoiceInput() {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const btn = $("voiceInputBtn");
+        if (!SR) {
+          btn.disabled = true;
+          btn.title = "当前浏览器不支持 Web Speech 语音识别（推荐 Edge / Chrome）";
+          return;
+        }
+        const recog = new SR();
+        recog.lang = "zh-CN";
+        recog.interimResults = false;
+        let listening = false;
+        btn.addEventListener("click", () => {
+          if (listening) { recog.stop(); return; }
+          listening = true;
+          btn.textContent = "聆听中";
+          btn.classList.add("btn-primary");
+          recog.start();
+        });
+        recog.onresult = (e) => {
+          const text = e.results?.[0]?.[0]?.transcript || "";
+          if (text) { $("chatInput").value = text; $("chatForm").requestSubmit(); }
+        };
+        recog.onerror = (e) => showToast(`语音识别失败：${e.error}`);
+        recog.onend = () => {
+          listening = false;
+          btn.textContent = "语音输入";
+          btn.classList.remove("btn-primary");
+        };
+      }
+
+      /* ---------- Popout HUD ---------- */
+      function openHudPopup() {
+        const w = window.open("", "GameCoachHUD", "width=380,height=210,menubar=no,toolbar=no,location=no,status=no");
+        if (!w) { showToast("浏览器拦截了弹窗，请允许弹出窗口"); return; }
+        state.hudPopup = w;
+        w.document.open();
+        w.document.write(`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>GameCoach 悬浮战术窗</title>
+          <style>
+            body{margin:0;background:#0a0c10;color:#f0efe9;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;padding:16px;}
+            .bar{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#6c7486;margin-bottom:10px;font-family:Consolas,monospace;}
+            .b{padding:2px 8px;border-radius:4px;font-size:11.5px;background:rgba(232,162,60,.16);color:#e8a23c;}
+            .b.high{background:rgba(229,72,88,.18);color:#f27480;}
+            .t{font-size:15px;font-weight:500;margin-bottom:8px;}
+            .p{font-size:13.5px;line-height:1.6;color:#a5adbe;}
+          </style></head><body>
+          <div class="bar"><span id="pBadge" class="b">就绪</span><span id="pTime">--:--:--</span></div>
+          <div id="pTitle" class="t">GameCoach 悬浮提示窗</div>
+          <div id="pBody" class="p">等待主窗口推送实时战术建议</div>
+          </body></html>`);
+        w.document.close();
+        if (state.lastCallout) syncHudPopup(state.lastCallout);
+      }
+
+      function syncHudPopup(item) {
+        if (!state.hudPopup || state.hudPopup.closed) return;
+        const doc = state.hudPopup.document;
+        const badge = doc.getElementById("pBadge");
+        if (!badge) return;
+        badge.className = `b ${item.priority || "info"}`;
+        badge.textContent = PRIORITY_LABELS[item.priority] || "提示";
+        doc.getElementById("pTitle").textContent = item.headline || "战术建议";
+        doc.getElementById("pBody").textContent = item.advice || "";
+        doc.getElementById("pTime").textContent = fmtTime(item.created_at);
+      }
+
+      /* ---------- Capture ---------- */
+      function setCaptureStatus(active, label) {
+        $("captureDot").className = `dot ${active ? "live" : ""}`;
+        $("captureLabel").textContent = label;
+      }
+
+      async function startBrowserCapture() {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          showToast("当前环境不支持浏览器屏幕共享，请改用后端截屏或载入截图");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+          stopBrowserCapture();
+          state.mediaStream = stream;
+          const video = $("liveVideo");
+          video.srcObject = stream;
+          video.classList.add("visible");
+          $("snapImage").classList.remove("visible");
+          $("stageEmpty").style.display = "none";
+          $("stopScreenBtn").disabled = false;
+
+          const track = stream.getVideoTracks()[0];
+          const label = track?.label || "浏览器共享窗口";
+          state.lastWindowTitle = label;
+          $("teleSource").textContent = `信号源 ${label}`;
+          setCaptureStatus(true, "实时画面已连接");
+          video.onloadedmetadata = () => { $("teleRes").textContent = `分辨率 ${video.videoWidth}x${video.videoHeight}`; };
+          track.addEventListener("ended", stopBrowserCapture);
+          showToast("已连接实时游戏画面");
+        } catch (err) {
+          if (err.name !== "AbortError" && err.name !== "NotAllowedError") showToast(`开启采集失败：${err.message}`);
+        }
+      }
+
+      function stopBrowserCapture() {
+        if (state.mediaStream) { state.mediaStream.getTracks().forEach((t) => t.stop()); state.mediaStream = null; }
+        const video = $("liveVideo");
+        video.srcObject = null;
+        video.classList.remove("visible");
+        $("stopScreenBtn").disabled = true;
+        if (!state.lastImageBase64) {
+          $("stageEmpty").style.display = "flex";
+          setCaptureStatus(false, "未采集");
+        }
+        stopAutoLoop();
+      }
+
+      function grabBrowserVideoFrame() {
+        const video = $("liveVideo");
+        if (!state.mediaStream || video.readyState < 2 || !video.videoWidth) return "";
+        const canvas = $("captureCanvas");
+        const maxW = 1280;
+        const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        state.lastImageBase64 = canvas.toDataURL("image/jpeg", 0.78).split(",", 2)[1];
+        $("teleRes").textContent = `分辨率 ${canvas.width}x${canvas.height}`;
+        return state.lastImageBase64;
+      }
+
+      async function captureFromBackend() {
+        if (!state.backendOnline) {
+          showToast("独立网页模式无法调用后端截屏，请点击“选择游戏窗口”或“载入截图”");
+          return "";
+        }
+        const hwnd = $("winSelect").value;
+        const data = await api(`/api/capture${hwnd ? `?hwnd=${encodeURIComponent(hwnd)}` : ""}`);
+        state.lastImageBase64 = data.image_base64;
+        state.lastWindowTitle = data.window_title;
+        if (!state.mediaStream) {
+          const img = $("snapImage");
+          img.src = `data:image/jpeg;base64,${data.image_base64}`;
+          img.classList.add("visible");
+          $("stageEmpty").style.display = "none";
+        }
+        $("teleSource").textContent = `信号源 ${data.window_title}`;
+        $("teleRes").textContent = `分辨率 ${data.width}x${data.height}`;
+        setCaptureStatus(true, "后端截屏就绪");
+        return data.image_base64;
+      }
+
+      async function getCurrentFrameBase64() {
+        const liveFrame = grabBrowserVideoFrame();
+        if (liveFrame) return liveFrame;
+        if (state.backendOnline && $("winSelect").value) return await captureFromBackend();
+        if (state.lastImageBase64) return state.lastImageBase64;
+        if (state.backendOnline) return await captureFromBackend();
+        return "";
+      }
+
+      /* ---------- Analysis ---------- */
+      function standaloneAnalyze(imageBase64, prompt) {
+        const hasImg = Boolean(imageBase64);
+        return {
+          headline: hasImg ? "独立模式 画面已采样" : "独立演示模式",
+          advice: hasImg
+            ? `已捕获当前画面（${state.lastWindowTitle || "浏览器帧"}）。运行本地 server.py 后可启用 LOL/CS2 实时接口、战绩库持久化与模型代理。`
+            : `收到指令“${prompt || "分析当前画面"}”。请先选择游戏窗口或载入截图。`,
+          priority: "info",
+          event_type: "tactic",
+          hud_box: hasImg ? { x: 0.25, y: 0.24, w: 0.5, h: 0.46, label: "主视野" } : null,
+          created_at: Date.now() / 1000,
+        };
+      }
+
+      async function runAnalysis({ mode = "tactical", prompt = "", attachImage = true } = {}) {
+        if (state.analyzing) return null;
+        state.analyzing = true;
+        $("topAnalyzeBtn").disabled = true;
+        $("topAnalyzeBtn").textContent = "分析中";
+        try {
+          const imageBase64 = attachImage ? await getCurrentFrameBase64() : "";
+          let result;
+          if (state.backendOnline) {
+            result = await api("/api/analyze", {
+              method: "POST",
+              body: JSON.stringify({
+                mode,
+                prompt,
+                image_base64: imageBase64,
+                window_title: state.lastWindowTitle,
+                game_preset: state.settings.game_preset,
+                include_memory: true,
+              }),
+            });
+          } else {
+            result = standaloneAnalyze(imageBase64, prompt);
+            if (mode === "chat" && prompt) {
+              state.history.push({ role: "user", mode: "chat", content: prompt, has_image: Boolean(imageBase64), created_at: Date.now() / 1000 });
+            }
+            state.history.push({ role: "assistant", mode, content: result.advice, headline: result.headline, priority: result.priority, has_image: Boolean(imageBase64), created_at: result.created_at });
+            localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(state.history.slice(-60)));
+          }
+
+          $("teleTime").textContent = `最近分析 ${fmtTime(result.created_at)}`;
+          if (mode === "tactical") {
+            renderCallout(result);
+            state.feed.unshift(result);
+            state.feed = state.feed.slice(0, 40);
+            renderFeed();
+          } else {
+            if (state.backendOnline) await loadHistory();
+            else renderChat();
+          }
+          if (state.settings.tts_enabled && result.advice) speak(result.advice);
+          return result;
+        } catch (err) {
+          showToast(err.message);
+          return null;
+        } finally {
+          state.analyzing = false;
+          $("topAnalyzeBtn").disabled = false;
+          $("topAnalyzeBtn").textContent = "立即分析一帧";
+        }
+      }
+
+      function renderCallout(item) {
+        state.lastCallout = item;
+        const p = item.priority || "info";
+        $("currentCallout").className = `callout ${p}`;
+        const tag = $("calloutPriority");
+        tag.className = `badge ${p === "high" ? "loss" : "gold"}`;
+        tag.textContent = PRIORITY_LABELS[p] || "提示";
+        $("calloutTitle").textContent = item.headline || "战术建议";
+        $("calloutText").textContent = item.advice || "";
+
+        const hud = $("hudBox");
+        if (item.hud_box) {
+          hud.className = `hud-box visible ${p}`;
+          hud.style.left = `${(item.hud_box.x * 100).toFixed(1)}%`;
+          hud.style.top = `${(item.hud_box.y * 100).toFixed(1)}%`;
+          hud.style.width = `${(item.hud_box.w * 100).toFixed(1)}%`;
+          hud.style.height = `${(item.hud_box.h * 100).toFixed(1)}%`;
+          $("hudBoxLabel").textContent = item.hud_box.label || "关注区";
+        } else {
+          hud.className = "hud-box";
+        }
+        syncHudPopup(item);
+      }
+
+      function renderFeed() {
+        const list = $("feedList");
+        if (!state.feed.length) {
+          list.innerHTML = `<div style="color:var(--ink-muted);font-size:13px;text-align:center;padding:36px 12px;">暂无战术事件记录</div>`;
+          return;
+        }
+        list.innerHTML = state.feed
+          .map(
+            (item, idx) => `
+            <div class="feed-entry ${escapeHtml(item.priority || "info")}">
+              <div class="feed-meta">
+                <span>${escapeHtml(PRIORITY_LABELS[item.priority] || "提示")} ${fmtTime(item.created_at)}</span>
+                <button class="btn btn-xs" data-speak-feed="${idx}">播报</button>
+              </div>
+              <div class="feed-h">${escapeHtml(item.headline || "战术提示")}</div>
+              <div class="feed-p">${escapeHtml(item.advice || "")}</div>
+            </div>`
+          )
+          .join("");
+        list.querySelectorAll("[data-speak-feed]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const it = state.feed[Number(btn.dataset.speakFeed)];
+            if (it?.advice) speak(it.advice);
+          });
+        });
+      }
+
+      function stopAutoLoop() {
+        if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
+        $("autoLoopBtn").textContent = "开启定时监控";
+        $("autoLoopBtn").classList.remove("btn-primary");
+      }
+
+      function toggleAutoLoop() {
+        if (state.autoTimer) { stopAutoLoop(); showToast("已停止定时监控"); return; }
+        const sec = Math.max(3, Number(state.settings.capture_interval || 5));
+        $("autoLoopBtn").textContent = `监控中 ${sec}s`;
+        $("autoLoopBtn").classList.add("btn-primary");
+        runAnalysis({ mode: "tactical" });
+        state.autoTimer = setInterval(() => { if (!state.analyzing) runAnalysis({ mode: "tactical" }); }, sec * 1000);
+        showToast(`已开启每 ${sec} 秒自动分析`);
+      }
+
+      /* ---------- Official Platform Telemetry ---------- */
+      function renderLiveTelemetryBanner() {
+        const banner = $("liveTelemetryBanner");
+        const src = $("liveTelemetrySource");
+        const metrics = $("liveTelemetryMetrics");
+
+        if (state.cs2Live?.connected && state.cs2Live.summary) {
+          const s = state.cs2Live.summary;
+          banner.classList.add("visible");
+          src.textContent = `5E / CS2 官方 GSI 实时数据 ${s.map}`;
+          metrics.innerHTML = `
+            <span>比分 <strong>CT ${s.score_ct} : ${s.score_t} T</strong></span>
+            <span>血甲 <strong>${s.hp} / ${s.armor}</strong></span>
+            <span>经济 <strong>$${s.money}</strong></span>
+            <span>战绩 <strong>${s.kills}/${s.deaths}/${s.assists}</strong></span>`;
+          return;
+        }
+        if (state.lolLive?.connected && state.lolLive.summary) {
+          const s = state.lolLive.summary;
+          banner.classList.add("visible");
+          src.textContent = `WeGame / LOL 官方实时对局 ${s.champion}`;
+          metrics.innerHTML = `
+            <span>等级 <strong>Lv.${s.level}</strong></span>
+            <span>战绩 <strong>${s.kills}/${s.deaths}/${s.assists}</strong></span>
+            <span>补刀 <strong>${s.cs} (${s.cs_per_min}/分)</strong></span>
+            <span>金币 <strong>${s.gold}</strong></span>`;
+          return;
+        }
+        banner.classList.remove("visible");
+      }
+
+      async function pollPlatforms(verbose = false) {
+        if (!state.backendOnline) return;
+        try {
+          const [lol, cs2] = await Promise.all([api("/api/platforms/lol/live"), api("/api/platforms/cs2/live")]);
+          state.lolLive = lol;
+          state.cs2Live = cs2;
+
+          $("lolDot").className = `dot ${lol.connected ? "live" : ""}`;
+          $("rackLolDot").className = `dot ${lol.connected ? "live" : ""}`;
+          $("rackLolState").textContent = lol.connected ? "对局中" : "待机";
+          $("rackLolState").className = `rack-state ${lol.connected ? "live" : ""}`;
+          $("saveLolMatchBtn").disabled = !lol.connected;
+          $("lolLiveBox").textContent = lol.connected && lol.summary
+            ? `${lol.summary.champion} Lv.${lol.summary.level} | KDA ${lol.summary.kills}/${lol.summary.deaths}/${lol.summary.assists} | 补刀 ${lol.summary.cs} | 金币 ${lol.summary.gold}`
+            : (lol.reason || "未检测到进行中的 LOL 对局");
+
+          $("cs2Dot").className = `dot ${cs2.connected ? "live" : ""}`;
+          $("rackCs2Dot").className = `dot ${cs2.connected ? "live" : ""}`;
+          $("rackCs2State").textContent = cs2.connected ? "推送中" : "待机";
+          $("rackCs2State").className = `rack-state ${cs2.connected ? "live" : ""}`;
+          $("saveCs2MatchBtn").disabled = !cs2.summary;
+          $("cs2LiveBox").textContent = cs2.summary
+            ? `${cs2.summary.map} | CT ${cs2.summary.score_ct}:${cs2.summary.score_t} T | HP ${cs2.summary.hp}/${cs2.summary.armor} | $${cs2.summary.money} | KDA ${cs2.summary.kills}/${cs2.summary.deaths}/${cs2.summary.assists}${cs2.connected ? "" : "（已暂停）"}`
+            : (cs2.reason || "等待 CS2 官方 GSI 推送");
+
+          renderLiveTelemetryBanner();
+          if (verbose) showToast(lol.connected ? "已连接到 LOL 实时对局" : "当前未检测到正在进行的 LOL 对局");
+        } catch (_) {}
+      }
+
+      /* ---------- Matches & Trend Chart ---------- */
+      function computeLocalMatchStats(items) {
+        const total = items.length;
+        const wins = items.filter((m) => m.result === "win").length;
+        const losses = items.filter((m) => m.result === "loss").length;
+        const tk = items.reduce((a, b) => a + (b.kills || 0), 0);
+        const td = items.reduce((a, b) => a + (b.deaths || 0), 0);
+        const ta = items.reduce((a, b) => a + (b.assists || 0), 0);
+        const rated = items.filter((m) => Number(m.rating) > 0);
+        const trend = items.slice(0, 12).reverse().map((m) => {
+          const kda = Number(((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2));
+          return { id: m.id, label: String(m.hero_or_map || "").slice(0, 8), platform: m.platform, result: m.result, kda, rating: m.rating > 0 ? m.rating : kda };
+        });
+        return {
+          total, wins, losses,
+          win_rate: total ? Number(((wins / total) * 100).toFixed(1)) : 0,
+          avg_kda: total ? Number(((tk + ta) / Math.max(1, td)).toFixed(2)) : 0,
+          avg_deaths: total ? Number((td / total).toFixed(1)) : 0,
+          avg_rating: rated.length ? Number((rated.reduce((a, b) => a + b.rating, 0) / rated.length).toFixed(2)) : 0,
+          trend,
+        };
+      }
+
+      async function loadMatches() {
+        if (state.backendOnline) {
+          const data = await api(`/api/matches?platform=${encodeURIComponent(state.platformFilter)}`);
+          state.matches = data.matches || [];
+          state.matchStats = data.stats;
+        } else {
+          const all = JSON.parse(localStorage.getItem(STORAGE_KEYS.matches) || "[]");
+          const filtered = state.platformFilter === "all" ? all : all.filter((m) => m.platform === state.platformFilter);
+          state.matches = filtered;
+          state.matchStats = computeLocalMatchStats(filtered);
+        }
+        renderMatches();
+      }
+
+      function renderTrendChart(trend) {
+        const box = $("chartBox");
+        const tip = $("chartTooltip");
+        if (!trend || trend.length < 2) {
+          box.innerHTML = `<div class="chart-empty">${trend?.length === 1 ? "至少需要 2 场战绩以绘制趋势曲线。" : "暂无战绩数据，点击上方“载入示例战绩”预览图表，或在下方录入 / 截图导入战绩。"}</div>`;
+          box.appendChild(tip);
+          return;
+        }
+
+        const w = 740, h = 212;
+        const padL = 38, padR = 16, padT = 16, padB = 28;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const maxVal = Math.max(2, Math.ceil(Math.max(...trend.map((d) => Number(d.kda || 0))) * 1.15));
+        const stepX = plotW / Math.max(1, trend.length - 1);
+
+        const pts = trend.map((d, i) => ({
+          ...d,
+          x: padL + i * stepX,
+          y: padT + plotH - (d.kda / maxVal) * plotH,
+        }));
+
+        let pathD = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i], p1 = pts[i + 1];
+          const cx = ((p0.x + p1.x) / 2).toFixed(1);
+          pathD += ` C ${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+        }
+        const areaD = `${pathD} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+        const gridSvg = [0, maxVal * 0.5, maxVal]
+          .map((t) => {
+            const y = padT + plotH - (t / maxVal) * plotH;
+            return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="rgba(240,239,233,0.07)" stroke-width="1" />
+                    <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#6c7486" font-size="11" font-family="Consolas,monospace">${t.toFixed(1)}</text>`;
+          })
+          .join("");
+
+        const xLabels = pts.map((p) => `<text x="${p.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="#6c7486" font-size="11">${escapeHtml(p.label)}</text>`).join("");
+        const dots = pts
+          .map(
+            (p, idx) => `
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="${p.result === "win" ? "#2ec486" : "#e54858"}" stroke="#151922" stroke-width="2" />
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="14" fill="transparent" data-pt="${idx}" style="cursor:pointer;" />`
+          )
+          .join("");
+
+        box.innerHTML = `
+          <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="近期战绩 KDA 趋势图">
+            <defs>
+              <linearGradient id="goldArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e8a23c" stop-opacity="0.22"></stop>
+                <stop offset="100%" stop-color="#e8a23c" stop-opacity="0.0"></stop>
+              </linearGradient>
+            </defs>
+            ${gridSvg}
+            <line id="hoverGuide" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(232,162,60,0.35)" stroke-dasharray="3 3" opacity="0"></line>
+            <path d="${areaD}" fill="url(#goldArea)"></path>
+            <path d="${pathD}" fill="none" stroke="#e8a23c" stroke-width="2"></path>
+            ${xLabels}
+            ${dots}
+          </svg>`;
+        box.appendChild(tip);
+
+        const guide = box.querySelector("#hoverGuide");
+        box.querySelectorAll("[data-pt]").forEach((el) => {
+          el.addEventListener("mouseenter", () => {
+            const p = pts[Number(el.dataset.pt)];
+            if (guide) { guide.setAttribute("x1", p.x.toFixed(1)); guide.setAttribute("x2", p.x.toFixed(1)); guide.setAttribute("opacity", "1"); }
+            tip.innerHTML = `<strong>${escapeHtml(p.label)}</strong> (${p.result === "win" ? "胜" : "负"})<br>KDA ${p.kda.toFixed(2)}  评分 ${Number(p.rating).toFixed(2)}`;
+            tip.style.left = `${Math.min(72, (p.x / w) * 100)}%`;
+            tip.style.top = `${Math.max(8, (p.y / h) * 100 - 14)}%`;
+            tip.classList.add("visible");
+          });
+          el.addEventListener("mouseleave", () => {
+            if (guide) guide.setAttribute("opacity", "0");
+            tip.classList.remove("visible");
+          });
+        });
+      }
+
+      function renderMatches() {
+        const s = state.matchStats || { total: 0, wins: 0, losses: 0, win_rate: 0, avg_kda: 0, avg_deaths: 0, avg_rating: 0, trend: [] };
+        $("navMatchCount").textContent = String(s.total);
+        $("statTotal").textContent = String(s.total);
+        $("statRecordTitle").textContent = s.total ? `近 ${s.total} 场对局概览` : "尚无战绩样本";
+        $("statWlMeta").textContent = `${s.wins} 胜  ${s.losses} 负`;
+        $("statWinRate").textContent = `${Math.round(Number(s.win_rate))}%`;
+        $("statKda").textContent = Number(s.avg_kda).toFixed(2);
+        $("statDeathMeta").textContent = `场均死亡 ${Number(s.avg_deaths).toFixed(1)}`;
+        $("statRating").textContent = Number(s.avg_rating).toFixed(2);
+        $("matchTableCount").textContent = `${state.matches.length} 条记录`;
+
+        const circ = 263.89;
+        const offset = circ * (1 - Math.max(0, Math.min(100, Number(s.win_rate))) / 100);
+        $("winRateArc").setAttribute("stroke-dashoffset", offset.toFixed(1));
+
+        renderTrendChart(s.trend);
+
+        const tbody = $("matchTableBody");
+        if (!state.matches.length) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--ink-muted);padding:32px;">暂无战绩记录</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = state.matches
+          .map((m, idx) => {
+            const kda = ((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2);
+            const pf = PLATFORM_LABELS[m.platform] || m.platform;
+            const winCls = m.result === "win" ? "win" : "loss";
+            return `
+              <tr class="row-${winCls}">
+                <td><span class="badge">${escapeHtml(pf)}</span></td>
+                <td style="color:var(--ink);font-weight:500;">${escapeHtml(m.hero_or_map)}</td>
+                <td><span class="badge ${winCls}">${m.result === "win" ? "胜利" : "失败"}</span></td>
+                <td class="num">${m.kills}/${m.deaths}/${m.assists}</td>
+                <td class="num">${kda}</td>
+                <td class="num" style="color:var(--gold);">${Number(m.rating || 0).toFixed(2)}</td>
+                <td style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(m.notes || "")}">${escapeHtml(m.notes || "—")}</td>
+                <td class="num" style="white-space:nowrap;">
+                  <button class="btn btn-xs" data-review-match="${idx}">AI 复盘</button>
+                  <button class="btn btn-xs btn-danger" data-del-match="${m.id}">删</button>
+                </td>
+              </tr>`;
+          })
+          .join("");
+
+        tbody.querySelectorAll("[data-review-match]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const m = state.matches[Number(btn.dataset.reviewMatch)];
+            if (!m) return;
+            const pf = PLATFORM_LABELS[m.platform] || m.platform;
+            const prompt = `请帮我复盘这场 ${pf} 对局：使用 ${m.hero_or_map}，结果${m.result === "win" ? "胜利" : "失败"}，数据 ${m.kills}/${m.deaths}/${m.assists}，评分 ${m.rating}${m.notes ? "，备注：" + m.notes : ""}。请结合我的整体战绩指出最需要改进的 2 个习惯。`;
+            switchTab("chat");
+            $("chatAttachFrame").checked = false;
+            $("chatInput").value = prompt;
+            $("chatForm").requestSubmit();
+          });
+        });
+
+        tbody.querySelectorAll("[data-del-match]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = Number(btn.dataset.delMatch);
+            if (state.backendOnline) await api(`/api/matches/${id}`, { method: "DELETE" });
+            else {
+              const all = JSON.parse(localStorage.getItem(STORAGE_KEYS.matches) || "[]").filter((x) => x.id !== id);
+              localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(all));
+            }
+            await loadMatches();
+          });
+        });
+      }
+
+      /* ---------- Skill Training Planner ---------- */
+      async function loadTraining() {
+        if (!state.backendOnline) {
+          state.training = {
+            diagnosis: {
+              sample_count: state.matches.length,
+              dimensions: [
+                { key: "survival", name: "生存与防失误", score: 50, detail: "独立网页模式" },
+                { key: "impact", name: "击杀与参团效率", score: 50, detail: "请启动 server.py 启用完整诊断" },
+                { key: "consistency", name: "胜率稳定性", score: 50, detail: "独立网页模式" },
+                { key: "mastery", name: "英雄/地图专精", score: 50, detail: "独立网页模式" },
+              ],
+              weaknesses: ["运行本地 server.py 后可启用 SQLite 全量战绩诊断与自动训练规划。"],
+              strengths: [],
+              keyword_hits: [],
+            },
+            plan: null,
+            tasks: [],
+            progress: { done: 0, total: 0, percent: 0 },
+          };
+          renderTraining();
+          return;
+        }
+        try {
+          state.training = await api(`/api/training?focus=${encodeURIComponent(state.trainFocus)}`);
+          renderTraining();
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+
+      function renderTraining() {
+        const data = state.training;
+        if (!data) return;
+        const diag = data.diagnosis || {};
+        const prog = data.progress || { done: 0, total: 0, percent: 0 };
+
+        $("navTrainProg").textContent = `${prog.done}/${prog.total}`;
+        $("diagSampleMeta").textContent = `基于 ${diag.sample_count || 0} 场战绩与 ${diag.memories_count || 0} 条记忆`;
+        $("diagKeywordMeta").textContent = diag.keyword_hits?.length ? `命中关键词：${diag.keyword_hits.slice(0, 4).join(" / ")}` : "未命中高频失误词";
+
+        $("diagDimensions").innerHTML = (diag.dimensions || [])
+          .map((d) => {
+            const cls = d.score >= 75 ? "good" : d.score < 60 ? "low" : "";
+            return `
+              <div>
+                <div class="dim-head">
+                  <span style="color:var(--ink);font-weight:500;">${escapeHtml(d.name)}</span>
+                  <span class="mono-meta">${escapeHtml(d.detail || "")}  <strong style="color:var(--ink);">${d.score}/100</strong></span>
+                </div>
+                <div class="dim-track"><div class="dim-fill ${cls}" style="width:${Math.max(4, Math.min(100, d.score))}%;"></div></div>
+              </div>`;
+          })
+          .join("");
+
+        const wList = diag.weaknesses?.length ? diag.weaknesses : ["暂无明显短板记录"];
+        $("diagWeakList").innerHTML = wList.map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+        const sList = diag.strengths?.length ? diag.strengths : ["积累更多战绩后将自动提炼你的优势打法"];
+        $("diagStrengthList").innerHTML = sList.map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+
+        const plan = data.plan;
+        const tasks = data.tasks || [];
+        $("planTitle").textContent = plan ? plan.title : "定向技巧训练清单";
+        $("planProviderBadge").textContent = !plan ? "待生成" : (plan.provider === "heuristic" ? "数据规则引擎" : plan.provider === "manual" ? "手动清单" : `AI 定制 (${plan.provider})`);
+        $("planSummary").textContent = plan ? plan.summary : "点击右上角“根据已有数据生成训练计划”，系统将自动结合你的 WeGame / 5E 历史战绩、薄弱英雄/地图与对局记忆库，拆解可量化的每日训练动作。";
+        $("planProgressMeta").textContent = `完成进度 ${prog.done} / ${prog.total} (${prog.percent}%)`;
+        $("planProgressBar").style.width = `${prog.percent}%`;
+
+        const drillList = $("drillList");
+        if (!tasks.length) {
+          drillList.innerHTML = `<div style="color:var(--ink-muted);font-size:13px;text-align:center;padding:24px;">还没有训练项目。先载入/录入战绩，再点右上角“根据已有数据生成训练计划”。</div>`;
+          return;
+        }
+        drillList.innerHTML = tasks
+          .map(
+            (t) => `
+            <div class="drill-card ${t.completed ? "done" : ""}">
+              <input type="checkbox" class="drill-check" data-toggle-drill="${t.id}" ${t.completed ? "checked" : ""} aria-label="标记完成" />
+              <div>
+                <div class="drill-meta">
+                  <span class="badge gold">${escapeHtml(t.day_label)}</span>
+                  <span class="badge">${escapeHtml(t.category)}</span>
+                  <span class="mono-meta">${t.duration_min} 分钟</span>
+                </div>
+                <div class="drill-title">${escapeHtml(t.title)}</div>
+                ${t.target_metric ? `<div class="drill-sub"><strong style="color:var(--ink);font-weight:500;">验收目标：</strong>${escapeHtml(t.target_metric)}</div>` : ""}
+                ${t.reason ? `<div class="drill-sub"><strong style="color:var(--ink-muted);font-weight:400;">数据依据：</strong>${escapeHtml(t.reason)}</div>` : ""}
+              </div>
+              <button class="btn btn-xs btn-danger" data-del-drill="${t.id}">删除</button>
+            </div>`
+          )
+          .join("");
+
+        drillList.querySelectorAll("[data-toggle-drill]").forEach((cb) => {
+          cb.addEventListener("change", async () => {
+            await api(`/api/training/tasks/${cb.dataset.toggleDrill}`, {
+              method: "PATCH",
+              body: JSON.stringify({ completed: cb.checked }),
+            });
+            await loadTraining();
+          });
+        });
+
+        drillList.querySelectorAll("[data-del-drill]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            await api(`/api/training/tasks/${btn.dataset.delDrill}`, { method: "DELETE" });
+            await loadTraining();
+          });
+        });
+      }
+
+      /* ---------- Chat & History ---------- */
+      async function loadHistory() {
+        if (state.backendOnline) {
+          const data = await api("/api/history");
+          state.history = data.messages || [];
+          state.feed = state.history.filter((m) => m.mode === "tactical" && m.role === "assistant").reverse().map((m) => ({ ...m, advice: m.content }));
+        } else {
+          state.history = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "[]");
+        }
+        renderChat();
+        renderFeed();
+      }
+
+      function renderChat() {
+        const list = $("chatList");
+        const chatMsgs = state.history.filter((m) => m.mode === "chat");
+        if (!chatMsgs.length) {
+          list.innerHTML = `<div style="color:var(--ink-muted);text-align:center;margin:auto;max-width:380px;">可直接文字或语音提问，或在“战绩与平台”点击任意一场的“AI 复盘”发起针对性分析。</div>`;
+          return;
+        }
+        list.innerHTML = chatMsgs
+          .map(
+            (m, i) => `
+            <div class="msg ${m.role === "user" ? "user" : "assistant"}">
+              <div class="msg-head">
+                <span>${m.role === "user" ? "玩家" : "GameCoach"}${m.has_image ? "（附带画面）" : ""}</span>
+                <span>${fmtTime(m.created_at)}</span>
+              </div>
+              <div>${escapeHtml(m.content).replace(/\n/g, "<br>")}</div>
+              ${m.role === "assistant" ? `<div style="margin-top:8px;"><button class="btn btn-xs" data-speak-chat="${i}">播报</button></div>` : ""}
+            </div>`
+          )
+          .join("");
+        list.scrollTop = list.scrollHeight;
+        list.querySelectorAll("[data-speak-chat]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const msg = chatMsgs[Number(btn.dataset.speakChat)];
+            if (msg?.content) speak(msg.content);
+          });
+        });
+      }
+
+      /* ---------- Memories ---------- */
+      async function loadMemories() {
+        if (state.backendOnline) {
+          const data = await api("/api/memories");
+          state.memories = data.memories || [];
+        } else {
+          state.memories = JSON.parse(localStorage.getItem(STORAGE_KEYS.memories) || "[]");
+        }
+        renderMemories();
+      }
+
+      async function addMemory(content, category = "tactic") {
+        const trimmed = content.trim();
+        if (!trimmed) return;
+        if (state.backendOnline) await api("/api/memories", { method: "POST", body: JSON.stringify({ content: trimmed, category }) });
+        else {
+          state.memories.unshift({ id: Date.now(), category, content: trimmed, enabled: 1, created_at: Date.now() / 1000 });
+          localStorage.setItem(STORAGE_KEYS.memories, JSON.stringify(state.memories));
+        }
+        await loadMemories();
+        showToast("已保存到对局记忆库");
+      }
+
+      function renderMemories() {
+        $("navMemCount").textContent = String(state.memories.length);
+        $("memCountMeta").textContent = `${state.memories.length} 条已保存`;
+        const list = $("memList");
+        if (!state.memories.length) {
+          list.innerHTML = `<div style="color:var(--ink-muted);font-size:13px;text-align:center;padding:28px;">还没有保存对局记忆。添加常用英雄、出装习惯或易犯失误，AI 会在分析中自动提醒。</div>`;
+          return;
+        }
+        list.innerHTML = state.memories
+          .map(
+            (m) => `
+            <div class="mem-row ${m.enabled ? "" : "disabled"}">
+              <span class="badge">${escapeHtml(CATEGORY_LABELS[m.category] || m.category)}</span>
+              <div class="mem-text">${escapeHtml(m.content)}</div>
+              <button class="switch ${m.enabled ? "on" : ""}" data-toggle-mem="${m.id}" aria-label="切换启用"></button>
+              <button class="btn btn-xs btn-danger" data-del-mem="${m.id}">删除</button>
+            </div>`
+          )
+          .join("");
+
+        list.querySelectorAll("[data-toggle-mem]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = Number(btn.dataset.toggleMem);
+            const item = state.memories.find((x) => x.id === id);
+            if (!item) return;
+            const next = item.enabled ? 0 : 1;
+            if (state.backendOnline) await api(`/api/memories/${id}`, { method: "PATCH", body: JSON.stringify({ enabled: Boolean(next) }) });
+            else {
+              item.enabled = next;
+              localStorage.setItem(STORAGE_KEYS.memories, JSON.stringify(state.memories));
+            }
+            await loadMemories();
+          });
+        });
+
+        list.querySelectorAll("[data-del-mem]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = Number(btn.dataset.delMem);
+            if (state.backendOnline) await api(`/api/memories/${id}`, { method: "DELETE" });
+            else {
+              state.memories = state.memories.filter((x) => x.id !== id);
+              localStorage.setItem(STORAGE_KEYS.memories, JSON.stringify(state.memories));
+            }
+            await loadMemories();
+          });
+        });
+      }
+
+      /* ---------- Settings ---------- */
+      function applySettingsToUI() {
+        const s = state.settings;
+        $("sidePreset").value = s.game_preset || "general";
+        $("sideTtsSwitch").classList.toggle("on", Boolean(s.tts_enabled));
+        $("sideTtsSwitch").setAttribute("aria-checked", String(Boolean(s.tts_enabled)));
+        $("injectStatsCheck").checked = s.inject_match_stats !== false;
+        $("setBaseUrl").value = s.api_base_url || "";
+        $("setApiKey").value = s.api_key || "";
+        $("setModel").value = s.model || "";
+        $("setInterval").value = String(s.capture_interval || 5);
+        $("setTtsRate").value = String(s.tts_rate || 1.15);
+        $("ttsRateVal").textContent = Number(s.tts_rate || 1.15).toFixed(2);
+        $("setCustomPrompt").value = s.custom_prompt || "";
+        $("setAutoMemSwitch").classList.toggle("on", Boolean(s.auto_memory));
+        $("setAutoMemSwitch").setAttribute("aria-checked", String(Boolean(s.auto_memory)));
+        document.querySelectorAll("#modeCards .mode-tile").forEach((c) => c.classList.toggle("active", c.dataset.mode === s.provider_mode));
+
+        const tag = $("providerBadge");
+        if (s.provider_mode === "demo") {
+          tag.textContent = "离线演示";
+          tag.className = "badge gold";
+        } else if (s.provider_mode === "ollama") {
+          tag.textContent = `Ollama ${s.model}`;
+          tag.className = "badge win";
+        } else {
+          tag.textContent = `云端 ${s.model}`;
+          tag.className = "badge win";
+        }
+      }
+
+      async function saveSettings(partial) {
+        state.settings = { ...state.settings, ...partial };
+        if (state.backendOnline) state.settings = await api("/api/settings", { method: "POST", body: JSON.stringify(state.settings) });
+        else localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings));
+        applySettingsToUI();
+      }
+
+      async function loadWindows() {
+        if (!state.backendOnline) return;
+        try {
+          const data = await api("/api/windows");
+          const sel = $("winSelect");
+          const cur = sel.value;
+          sel.innerHTML = `<option value="">本机全屏抓取</option>` +
+            (data.windows || []).map((w) => `<option value="${w.hwnd}">${escapeHtml(w.title.slice(0, 32))} (${w.width}x${w.height})</option>`).join("");
+          sel.value = cur;
+        } catch (_) {}
+      }
+
+      /* ---------- Bindings ---------- */
+      $("startScreenBtn").addEventListener("click", startBrowserCapture);
+      $("stopScreenBtn").addEventListener("click", stopBrowserCapture);
+      $("refreshWinBtn").addEventListener("click", async () => { await loadWindows(); showToast("已刷新窗口列表"); });
+      $("backendSnapBtn").addEventListener("click", async () => {
+        try { await captureFromBackend(); showToast("已完成后端截屏"); } catch (e) { showToast(e.message); }
+      });
+
+      $("uploadInput").addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          state.lastImageBase64 = dataUrl.split(",", 2)[1] || "";
+          state.lastWindowTitle = file.name;
+          stopBrowserCapture();
+          const img = $("snapImage");
+          img.src = dataUrl;
+          img.classList.add("visible");
+          $("stageEmpty").style.display = "none";
+          $("teleSource").textContent = `信号源 ${file.name}`;
+          setCaptureStatus(true, "已载入截图");
+          showToast("截图已加载");
+        };
+        reader.readAsDataURL(file);
+        e.target.value = "";
+      });
+
+      $("topAnalyzeBtn").addEventListener("click", () => runAnalysis({ mode: "tactical" }));
+      $("autoLoopBtn").addEventListener("click", toggleAutoLoop);
+      $("popoutHudBtn").addEventListener("click", openHudPopup);
+      $("speakCalloutBtn").addEventListener("click", () => { if (state.lastCallout?.advice) speak(state.lastCallout.advice); });
+      $("saveCalloutMemBtn").addEventListener("click", () => { if (state.lastCallout?.advice) addMemory(state.lastCallout.advice, "tactic"); });
+      $("clearFeedBtn").addEventListener("click", () => { state.feed = []; renderFeed(); });
+
+      $("quickAskForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const q = $("quickAskInput").value.trim();
+        if (!q) return;
+        $("quickAskInput").value = "";
+        await runAnalysis({ mode: "tactical", prompt: q, attachImage: true });
+      });
+
+      $("pollLolBtn").addEventListener("click", () => pollPlatforms(true));
+      $("downloadCs2CfgBtn").addEventListener("click", () => {
+        if (!state.backendOnline) { showToast("请先运行 server.py 下载 GSI 配置文件"); return; }
+        window.location.href = "/api/platforms/cs2/cfg?download=1";
+      });
+      $("simCs2GsiBtn").addEventListener("click", async () => {
+        if (!state.backendOnline) { showToast("请先运行 server.py"); return; }
+        await api("/api/gsi/cs2", {
+          method: "POST",
+          body: JSON.stringify({
+            map: { name: "de_mirage", phase: "live", round: 17, team_ct: { score: 9 }, team_t: { score: 8 } },
+            round: { phase: "live" },
+            player: {
+              name: "Player",
+              team: "CT",
+              state: { health: 78, armor: 100, money: 4350 },
+              weapons: { w1: { name: "weapon_m4a1_silencer", state: "active", ammo_clip: 18 } },
+              match_stats: { kills: 19, deaths: 12, assists: 5, mvps: 3 },
+            },
+          }),
+        });
+        await pollPlatforms(false);
+        showToast("已模拟接收 CS2 官方 GSI 实时推送");
+      });
+      $("saveLolMatchBtn").addEventListener("click", async () => {
+        try { await api("/api/platforms/lol/save-live", { method: "POST", body: JSON.stringify({ result: "win" }) }); await loadMatches(); showToast("已存入 LOL 实时战绩"); } catch (e) { showToast(e.message); }
+      });
+      $("saveCs2MatchBtn").addEventListener("click", async () => {
+        try { await api("/api/platforms/cs2/save-live", { method: "POST", body: JSON.stringify({}) }); await loadMatches(); showToast("已存入 CS2 对局快照"); } catch (e) { showToast(e.message); }
+      });
+
+      $("platformFilterTabs").querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.platformFilter = btn.dataset.pf;
+          $("platformFilterTabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          loadMatches();
+        });
+      });
+
+      $("importModeTabs").querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.imp;
+          $("importModeTabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          $("manualMatchForm").style.display = mode === "manual" ? "flex" : "none";
+          $("screenshotImportPane").style.display = mode === "screenshot" ? "flex" : "none";
+          $("jsonImportForm").style.display = mode === "json" ? "flex" : "none";
+        });
+      });
+
+      $("manualMatchForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const pf = $("mPlatform").value;
+        const rec = {
+          platform: pf, game: pf === "5e" ? "CS2" : "LOL",
+          hero_or_map: $("mHeroMap").value.trim(), result: $("mResult").value,
+          kills: Number($("mKills").value || 0), deaths: Number($("mDeaths").value || 0), assists: Number($("mAssists").value || 0),
+          rating: Number($("mRating").value || 0), notes: $("mNotes").value.trim(),
+        };
+        if (!rec.hero_or_map) return;
+        if (state.backendOnline) await api("/api/matches", { method: "POST", body: JSON.stringify(rec) });
+        else {
+          const all = JSON.parse(localStorage.getItem(STORAGE_KEYS.matches) || "[]");
+          all.unshift({ ...rec, id: Date.now(), played_at: Date.now() / 1000 });
+          localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(all));
+        }
+        $("mHeroMap").value = "";
+        $("mNotes").value = "";
+        await loadMatches();
+        showToast("已保存战绩记录");
+      });
+
+      $("matchScreenshotInput").addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const b64 = String(reader.result || "").split(",", 2)[1] || "";
+          try {
+            const res = await api("/api/matches/parse-screenshot", { method: "POST", body: JSON.stringify({ platform: $("ssPlatform").value, image_base64: b64 }) });
+            await loadMatches();
+            showToast(`已从截图识别并导入 ${res.inserted} 条战绩`);
+          } catch (err) { showToast(err.message); }
+        };
+        reader.readAsDataURL(file);
+        e.target.value = "";
+      });
+
+      $("jsonImportForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          const parsed = JSON.parse($("jsonImportText").value.trim());
+          const arr = Array.isArray(parsed) ? parsed : [parsed];
+          if (state.backendOnline) {
+            const res = await api("/api/matches", { method: "POST", body: JSON.stringify({ matches: arr }) });
+            showToast(`已导入 ${res.inserted} 条战绩`);
+          } else {
+            const all = JSON.parse(localStorage.getItem(STORAGE_KEYS.matches) || "[]");
+            arr.forEach((r, idx) => all.unshift({ ...r, id: Date.now() + idx, played_at: Date.now() / 1000 }));
+            localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify(all));
+            showToast(`已导入 ${arr.length} 条战绩`);
+          }
+          $("jsonImportText").value = "";
+          await loadMatches();
+        } catch (err) { showToast(`JSON 格式错误：${err.message}`); }
+      });
+
+      $("seedDemoMatchesBtn").addEventListener("click", async () => {
+        if (state.backendOnline) await api("/api/matches/seed-demo", { method: "POST", body: "{}" });
+        else {
+          const now = Date.now() / 1000;
+          localStorage.setItem(STORAGE_KEYS.matches, JSON.stringify([
+            { id: 1, platform: "wegame", game: "LOL", hero_or_map: "盲僧", result: "win", kills: 11, deaths: 4, assists: 13, rating: 12.1, notes: "控下水龙魂", played_at: now - 7200 },
+            { id: 2, platform: "5e", game: "CS2", hero_or_map: "Mirage", result: "win", kills: 24, deaths: 13, assists: 6, rating: 1.38, notes: "A1 默认控制到位", played_at: now - 3600 },
+          ]));
+        }
+        await loadMatches();
+        showToast("已载入 WeGame 与 5E 示例战绩");
+      });
+
+      $("clearMatchesBtn").addEventListener("click", async () => {
+        if (state.backendOnline) await api("/api/matches", { method: "DELETE" });
+        else localStorage.removeItem(STORAGE_KEYS.matches);
+        await loadMatches();
+        showToast("已清空战绩记录");
+      });
+
+      $("injectStatsCheck").addEventListener("change", () => saveSettings({ inject_match_stats: $("injectStatsCheck").checked }));
+
+      $("trainFocusTabs").querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.trainFocus = btn.dataset.tf;
+          $("trainFocusTabs").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          loadTraining();
+        });
+      });
+
+      $("generatePlanBtn").addEventListener("click", async () => {
+        if (!state.backendOnline) { showToast("请先运行 server.py 生成训练计划"); return; }
+        const btn = $("generatePlanBtn");
+        btn.disabled = true;
+        btn.textContent = "诊断规划中";
+        try {
+          state.training = await api("/api/training/generate", {
+            method: "POST",
+            body: JSON.stringify({ focus: state.trainFocus, days: Number($("trainDaysSelect").value || 7) }),
+          });
+          renderTraining();
+          showToast("已基于现有战绩与记忆生成训练计划");
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "根据已有数据生成训练计划";
+        }
+      });
+
+      $("addDrillForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = $("drillTitleInput").value.trim();
+        if (!title) return;
+        if (!state.backendOnline) { showToast("请先运行 server.py"); return; }
+        await api("/api/training/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            category: $("drillCatInput").value.trim() || "专项练习",
+            title,
+            duration_min: Number($("drillMinInput").value || 15),
+          }),
+        });
+        $("drillTitleInput").value = "";
+        await loadTraining();
+        showToast("已添加自定义训练项");
+      });
+
+      $("chatForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const q = $("chatInput").value.trim();
+        if (!q) return;
+        $("chatInput").value = "";
+        await runAnalysis({ mode: "chat", prompt: q, attachImage: $("chatAttachFrame").checked });
+      });
+
+      $("quickChips").querySelectorAll(".chip").forEach((chip) => {
+        chip.addEventListener("click", () => { $("chatInput").value = chip.dataset.prompt; $("chatForm").requestSubmit(); });
+      });
+
+      $("clearHistoryBtn").addEventListener("click", async () => {
+        if (state.backendOnline) await api("/api/history", { method: "DELETE" });
+        else localStorage.removeItem(STORAGE_KEYS.history);
+        state.history = [];
+        state.feed = [];
+        renderChat();
+        renderFeed();
+        showToast("已清空历史记录");
+      });
+
+      $("memForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = $("memInput").value.trim();
+        if (!text) return;
+        $("memInput").value = "";
+        await addMemory(text, $("memCategory").value);
+      });
+
+      $("sidePreset").addEventListener("change", () => saveSettings({ game_preset: $("sidePreset").value }));
+      $("sideTtsSwitch").addEventListener("click", () => saveSettings({ tts_enabled: !state.settings.tts_enabled }));
+      $("setAutoMemSwitch").addEventListener("click", () => {
+        const next = !$("setAutoMemSwitch").classList.contains("on");
+        $("setAutoMemSwitch").classList.toggle("on", next);
+        $("setAutoMemSwitch").setAttribute("aria-checked", String(next));
+      });
+      $("setTtsRate").addEventListener("input", () => { $("ttsRateVal").textContent = Number($("setTtsRate").value).toFixed(2); });
+
+      document.querySelectorAll("#modeCards .mode-tile").forEach((card) => {
+        card.addEventListener("click", () => {
+          document.querySelectorAll("#modeCards .mode-tile").forEach((c) => c.classList.toggle("active", c === card));
+          if (card.dataset.mode === "ollama") {
+            $("setBaseUrl").value = "http://127.0.0.1:11434/v1";
+            if (!$("setModel").value) $("setModel").value = "qwen2.5vl:7b";
+          }
+        });
+      });
+
+      const QUICK_APIS = {
+        ollama: { mode: "ollama", url: "http://127.0.0.1:11434/v1", model: "qwen2.5vl:7b" },
+        dashscope: { mode: "openai", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-vl-max-latest" },
+        siliconflow: { mode: "openai", url: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen2.5-VL-72B-Instruct" },
+        openai: { mode: "openai", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      };
+
+      document.querySelectorAll("[data-quick-api]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const preset = QUICK_APIS[btn.dataset.quickApi];
+          if (!preset) return;
+          document.querySelectorAll("#modeCards .mode-tile").forEach((c) => c.classList.toggle("active", c.dataset.mode === preset.mode));
+          $("setBaseUrl").value = preset.url;
+          $("setModel").value = preset.model;
+          showToast(`已填入 ${btn.textContent} 模板`);
+        });
+      });
+
+      $("saveSettingsBtn").addEventListener("click", async () => {
+        const activeMode = document.querySelector("#modeCards .mode-tile.active")?.dataset.mode || "demo";
+        await saveSettings({
+          provider_mode: activeMode,
+          api_base_url: $("setBaseUrl").value.trim(),
+          api_key: $("setApiKey").value.trim(),
+          model: $("setModel").value.trim(),
+          capture_interval: Number($("setInterval").value),
+          tts_rate: Number($("setTtsRate").value),
+          auto_memory: $("setAutoMemSwitch").classList.contains("on"),
+          custom_prompt: $("setCustomPrompt").value.trim(),
+        });
+        showToast("设置已保存");
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.altKey && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          runAnalysis({ mode: "tactical" });
+        }
+      });
+
+      /* ---------- Boot ---------- */
+      async function boot() {
+        setupVoiceInput();
+        try {
+          const health = await api("/api/health");
+          state.backendOnline = Boolean(health.ok);
+          $("connDot").className = "dot live";
+          $("connState").textContent = "在线";
+          $("connState").className = "rack-state live";
+          $("sysInfoText").textContent = `Python ${health.python}  ${health.cpu_count || "?"}核  端口 ${health.port}`;
+          state.settings = await api("/api/settings");
+          await Promise.all([loadMemories(), loadHistory(), loadWindows(), loadMatches(), loadTraining(), pollPlatforms(false)]);
+          setInterval(() => pollPlatforms(false), 8000);
+        } catch (_) {
+          state.backendOnline = false;
+          $("connDot").className = "dot gold";
+          $("connState").textContent = "独立模式";
+          $("sysInfoText").textContent = "未连接 server.py（浏览器本地存储模式）";
+          const local = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "null");
+          if (local) state.settings = { ...DEFAULT_SETTINGS, ...local };
+          await Promise.all([loadMemories(), loadHistory(), loadMatches()]);
+        }
+        applySettingsToUI();
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
