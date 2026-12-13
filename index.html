@@ -1515,7 +1515,8 @@
       }
 
       async function api(path, options = {}) {
-        const res = await fetch(path, {
+        const relPath = path.startsWith("/") ? path.slice(1) : path;
+        const res = await fetch(relPath, {
           headers: { "Content-Type": "application/json", ...(options.headers || {}) },
           ...options,
         });
@@ -2423,7 +2424,7 @@
       $("pollLolBtn").addEventListener("click", () => pollPlatforms(true));
       $("downloadCs2CfgBtn").addEventListener("click", () => {
         if (!state.backendOnline) { showToast("请先运行 server.py 下载 GSI 配置文件"); return; }
-        window.location.href = "/api/platforms/cs2/cfg?download=1";
+        window.location.href = "api/platforms/cs2/cfg?download=1";
       });
       $("simCs2GsiBtn").addEventListener("click", async () => {
         if (!state.backendOnline) { showToast("请先运行 server.py"); return; }
