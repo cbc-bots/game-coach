@@ -1197,9 +1197,13 @@ def make_handler(db_path: Path = DB_PATH):
             raw = self.rfile.read(length)
             return json.loads(raw.decode("utf-8"))
 
+        def _normalize_path(self, raw_path: str) -> str:
+            p = re.sub(r"^/s/[^/]+", "", raw_path)
+            return p or "/"
+
         def do_GET(self):
             parsed = urlparse(self.path)
-            path = parsed.path
+            path = self._normalize_path(parsed.path)
             qs = parse_qs(parsed.query)
 
             if path in ("/", "/index.html"):
@@ -1308,7 +1312,7 @@ def make_handler(db_path: Path = DB_PATH):
             self._send_json({"error": "Not found"}, 404)
 
         def do_POST(self):
-            path = urlparse(self.path).path
+            path = self._normalize_path(urlparse(self.path).path)
             try:
                 body = self._read_json()
             except Exception as exc:
@@ -1605,7 +1609,7 @@ def make_handler(db_path: Path = DB_PATH):
             self._send_json({"error": "Not found"}, 404)
 
         def do_PATCH(self):
-            path = urlparse(self.path).path
+            path = self._normalize_path(urlparse(self.path).path)
             try:
                 body = self._read_json()
             except Exception as exc:
@@ -1638,7 +1642,7 @@ def make_handler(db_path: Path = DB_PATH):
             self._send_json({"id": mem_id, "enabled": enabled})
 
         def do_DELETE(self):
-            path = urlparse(self.path).path
+            path = self._normalize_path(urlparse(self.path).path)
             if path == "/api/history":
                 with get_db(db_path) as conn:
                     conn.execute("DELETE FROM messages")
